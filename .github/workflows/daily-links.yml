@@ -1,3 +1,4 @@
+
 name: Daily Google URL Notifications
 
 on:
@@ -11,6 +12,10 @@ on:
           - long
           - short
           - film
+      ids:
+        description: "ID из генератора"
+        required: true
+        type: string
 
   schedule:
     - cron: "17 3 * * *"
@@ -28,10 +33,11 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
 
-      - name: Save selected format or load saved format
+      - name: Save selected format and IDs or load saved values
         id: selected
         env:
           INPUT_FORMAT: ${{ inputs.format }}
+          INPUT_IDS: ${{ inputs.ids }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             FORMAT="$INPUT_FORMAT"
@@ -41,20 +47,49 @@ jobs:
               *) echo "Invalid format"; exit 1 ;;
             esac
 
+            python - <<'PY'
+          import json
+          import os
+          import re
+
+          raw = os.environ["INPUT_IDS"]
+          ids = json.loads(raw)
+
+          if not isinstance(ids, list) or not ids:
+              raise SystemExit("No IDs received.")
+
+          pattern = re.compile(
+              r"^[A-Za-z0-9-]+-\d{4}-[A-Za-z0-9]{4}$",
+              re.I
+          )
+
+          clean = []
+          for item in ids:
+              if not isinstance(item, str) or not pattern.fullmatch(item):
+                  raise SystemExit("Invalid ID: " + str(item))
+              if item not in clean:
+                  clean.append(item)
+
+          with open("selected-ids.json", "w", encoding="utf-8") as f:
+              json.dump(clean, f, ensure_ascii=False, indent=2)
+
+          print("IDs received:", len(clean))
+          PY
+
             echo "$FORMAT" > selected-format.txt
 
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-            git add selected-format.txt
+            git add selected-format.txt selected-ids.json
 
             if ! git diff --cached --quiet; then
-              git commit -m "Save selected URL format: $FORMAT"
+              git commit -m "Save selected URL format and IDs"
               git push
             fi
           else
-            if [ ! -f selected-format.txt ]; then
-              echo "No selected format. Press a button in the generator first."
+            if [ ! -f selected-format.txt ] || [ ! -f selected-ids.json ]; then
+              echo "No saved format or IDs. Press a button in the generator first."
               exit 1
             fi
 
@@ -83,6 +118,7 @@ jobs:
           python - <<'PY'
           import os
           import sys
+          import json
           import time
           import base64
           import hashlib
@@ -107,41 +143,14 @@ jobs:
           if selected not in ("long", "short", "film"):
               raise SystemExit("Unknown selected format: " + selected)
 
-          excluded = {"index.html", "404.html", "generator.html", "film.html"}
-          html_files = []
+          with open("selected-ids.json", encoding="utf-8") as f:
+              ids = json.load(f)
 
-          for root, dirs, files in os.walk("."):
-              dirs[:] = [
-                  d for d in dirs
-                  if d not in {".git", ".github", "node_modules"}
-              ]
+          if not isinstance(ids, list) or not ids:
+              raise SystemExit("No saved IDs.")
 
-              for filename in files:
-                  if not filename.lower().endswith((".html", ".htm")):
-                      continue
-
-                  if filename.lower() in excluded:
-                      continue
-
-                  path = os.path.relpath(
-                      os.path.join(root, filename), "."
-                  ).replace("\\", "/")
-
-                  html_files.append(path)
-
-          html_files.sort()
-
-          if not html_files:
-              raise SystemExit("No HTML files found.")
-
-          def encode_path(path):
-              return "/".join(
-                  quote(part, safe="") for part in path.split("/")
-              )
-
-          def make_url(path):
-              slug = path.rsplit(".", 1)[0]
-              encoded = encode_path(slug)
+          def make_url(slug):
+              encoded = quote(slug, safe="")
 
               if selected == "long":
                   value = slug + "-" + ORIGINAL
@@ -152,10 +161,9 @@ jobs:
               if selected == "short":
                   return f"{site}/{encoded}?.2tv"
 
-              page_id = slug.split("/")[-1]
-              return f"{site}/film.html?id={quote(page_id, safe='')}"
+              return f"{site}/film.html?id={quote(slug, safe='')}"
 
-          urls = [make_url(path) for path in html_files]
+          urls = [make_url(slug) for slug in ids]
 
           credentials, _ = google.auth.default(
               scopes=["https://www.googleapis.com/auth/indexing"]
@@ -171,6 +179,7 @@ jobs:
           failed = 0
 
           print("Selected format:", selected)
+          print("IDs loaded:", len(ids))
           print("URLs found:", len(urls))
 
           for url in urls:
