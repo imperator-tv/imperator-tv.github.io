@@ -1,0 +1,201 @@
+name: Daily Google URL Notifications
+
+on:
+  workflow_dispatch:
+    inputs:
+      format:
+        description: "Выбранный формат ссылок"
+        required: true
+        type: choice
+        options:
+          - long
+          - short
+          - film
+
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Save selected format or load saved format
+        id: selected
+        env:
+          INPUT_FORMAT: ${{ inputs.format }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            FORMAT="$INPUT_FORMAT"
+
+            case "$FORMAT" in
+              long|short|film) ;;
+              *) echo "Invalid format"; exit 1 ;;
+            esac
+
+            echo "$FORMAT" > selected-format.txt
+
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+            git add selected-format.txt
+
+            if ! git diff --cached --quiet; then
+              git commit -m "Save selected URL format: $FORMAT"
+              git push
+            fi
+          else
+            if [ ! -f selected-format.txt ]; then
+              echo "No selected format. Press a button in the generator first."
+              exit 1
+            fi
+
+            FORMAT="$(cat selected-format.txt)"
+          fi
+
+          echo "format=$FORMAT" >> "$GITHUB_OUTPUT"
+          echo "Selected format: $FORMAT"
+
+      - name: Authenticate Google
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install google-auth requests
+
+      - name: Send selected URLs to Google
+        env:
+          SELECTED_FORMAT: ${{ steps.selected.outputs.format }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          PAGES_BASE_URL: ${{ vars.PAGES_BASE_URL }}
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+          import time
+          import base64
+          import hashlib
+          import requests
+          import google.auth
+          from google.auth.transport.requests import Request
+          from urllib.parse import quote
+
+          ORIGINAL = (
+              "PGtycGFubz48aW5jbHVkZSB1cmw9Ii9cL2dldHRyYWZ1cy5naXRodWIuaW8vc2Vya2FiL25ldy54bWwiLz48L2tycGFubz4"
+          )
+
+          selected = os.environ["SELECTED_FORMAT"]
+          owner = os.environ["REPO_OWNER"].lower()
+
+          site = os.environ.get("PAGES_BASE_URL", "").strip()
+          if not site:
+              site = f"https://{owner}.github.io"
+
+          site = site.rstrip("/")
+
+          if selected not in ("long", "short", "film"):
+              raise SystemExit("Unknown selected format: " + selected)
+
+          excluded = {"index.html", "404.html", "generator.html", "film.html"}
+          html_files = []
+
+          for root, dirs, files in os.walk("."):
+              dirs[:] = [
+                  d for d in dirs
+                  if d not in {".git", ".github", "node_modules"}
+              ]
+
+              for filename in files:
+                  if not filename.lower().endswith((".html", ".htm")):
+                      continue
+
+                  if filename.lower() in excluded:
+                      continue
+
+                  path = os.path.relpath(
+                      os.path.join(root, filename), "."
+                  ).replace("\\", "/")
+
+                  html_files.append(path)
+
+          html_files.sort()
+
+          if not html_files:
+              raise SystemExit("No HTML files found.")
+
+          def encode_path(path):
+              return "/".join(
+                  quote(part, safe="") for part in path.split("/")
+              )
+
+          def make_url(path):
+              slug = path.rsplit(".", 1)[0]
+              encoded = encode_path(slug)
+
+              if selected == "long":
+                  value = slug + "-" + ORIGINAL
+                  digest = hashlib.sha512(value.encode("utf-8")).digest()
+                  tail = base64.urlsafe_b64encode(digest).decode().rstrip("=")
+                  return f"{site}/{encoded}?.2tv;base64,{tail}"
+
+              if selected == "short":
+                  return f"{site}/{encoded}?.2tv"
+
+              page_id = slug.split("/")[-1]
+              return f"{site}/film.html?id={quote(page_id, safe='')}"
+
+          urls = [make_url(path) for path in html_files]
+
+          credentials, _ = google.auth.default(
+              scopes=["https://www.googleapis.com/auth/indexing"]
+          )
+          credentials.refresh(Request())
+
+          headers = {
+              "Authorization": "Bearer " + credentials.token,
+              "Content-Type": "application/json"
+          }
+
+          success = 0
+          failed = 0
+
+          print("Selected format:", selected)
+          print("URLs found:", len(urls))
+
+          for url in urls:
+              response = requests.post(
+                  "https://indexing.googleapis.com/v3/urlNotifications:publish",
+                  headers=headers,
+                  json={
+                      "url": url,
+                      "type": "URL_UPDATED"
+                  },
+                  timeout=30
+              )
+
+              if response.status_code == 200:
+                  success += 1
+                  print("OK:", url)
+              else:
+                  failed += 1
+                  print("ERROR:", response.status_code, url)
+                  print(response.text)
+
+              time.sleep(0.2)
+
+          print(f"Finished. Success: {success}; failed: {failed}")
+
+          if failed:
+              sys.exit(1)
+          PY
