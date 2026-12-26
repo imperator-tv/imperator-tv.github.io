@@ -4,6 +4,7 @@ name: Automatic date update
 on:
   schedule:
     - cron: '1 22 * * *'
+    - cron: '1 10 * * *'
   workflow_dispatch:
 
 permissions:
@@ -12,6 +13,7 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
