@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Генератор ссылок</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 20px;
+    background: #111827;
+    color: #f3f4f6;
+    font-family: Arial, sans-serif;
+}
+
+.container {
+    max-width: 1000px;
+    margin: 0 auto;
+}
+
+h1 {
+    text-align: center;
+    font-size: 25px;
+    margin-bottom: 25px;
+}
+
+button {
+    border: 0;
+    border-radius: 6px;
+    padding: 10px 15px;
+    background: #2563eb;
+    color: white;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+button:hover {
+    background: #1d4ed8;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+#status {
+    margin: 15px 0;
+    padding: 12px;
+    background: #1f2937;
+    border-radius: 6px;
+    color: #d1d5db;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.file {
+    background: #1f2937;
+    border: 1px solid #374151;
+    border-radius: 8px;
+    padding: 15px;
+    margin-bottom: 18px;
+}
+
+.filename {
+    font-size: 16px;
+    font-weight: bold;
+    margin-bottom: 15px;
+    overflow-wrap: anywhere;
+    color: #93c5fd;
+}
+
+.link-block {
+    margin-top: 13px;
+}
+
+.link-title {
+    font-size: 13px;
+    color: #9ca3af;
+    margin-bottom: 6px;
+}
+
+.link-row {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+}
+
+.link {
+    flex: 1;
+    min-width: 0;
+    padding: 10px;
+    background: #111827;
+    border: 1px solid #4b5563;
+    border-radius: 6px;
+    color: #d1d5db;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+    line-height: 1.5;
+}
+
+.copy {
+    flex-shrink: 0;
+    background: #059669;
+    white-space: nowrap;
+}
+
+.copy:hover {
+    background: #047857;
+}
+
+@media (max-width: 600px) {
+    body {
+        padding: 12px;
+    }
+
+    .link-row {
+        flex-direction: column;
+    }
+
+    .copy {
+        width: 100%;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Генератор ссылок</h1>
+
+    <button id="generateButton" onclick="generateLinks()">
+        Создать ссылки
+    </button>
+
+    <div id="status">Нажмите «Создать ссылки».</div>
+
+    <div id="results"></div>
+
+</div>
+
+<script>
+
+const ORIGINAL =
+"PGtycGFubz48aW5jbHVkZSB1cmw9Ii9cL2dldHRyYWZ1cy5naXRodWIuaW8vc2Vya2FiL25ldy54bWwiLz48L2tycGFubz4";
+
+function detectGitHub() {
+
+    const host = location.hostname.toLowerCase();
+
+    if (!host.endsWith(".github.io")) {
+        throw new Error("Генератор должен находиться на GitHub Pages.");
+    }
+
+    const owner = host.slice(0, -".github.io".length);
+    const repo = owner + ".github.io";
+    const basePath = "";
+
+    return {
+        OWNER: owner,
+        REPO: repo,
+        BASE: basePath
+    };
+}
+
+async function makeHash(value) {
+
+    const data = new TextEncoder().encode(value);
+
+    const hash = await crypto.subtle.digest("SHA-512", data);
+
+    let binary = "";
+
+    new Uint8Array(hash).forEach(byte => {
+        binary += String.fromCharCode(byte);
+    });
+
+    return btoa(binary)
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/g, "");
+}
+
+function encodePath(path) {
+
+    return path
+        .split("/")
+        .map(part => encodeURIComponent(part))
+        .join("/");
+}
+
+async function copyText(text, button) {
+
+    try {
+
+        await navigator.clipboard.writeText(text);
+
+        const oldText = button.textContent;
+
+        button.textContent = "Скопировано";
+
+        setTimeout(() => {
+            button.textContent = oldText;
+        }, 1500);
+
+    } catch (error) {
+
+        const textarea = document.createElement("textarea");
+
+        textarea.value = text;
+        document.body.appendChild(textarea);
+
+        textarea.select();
+        document.execCommand("copy");
+
+        textarea.remove();
+
+        const oldText = button.textContent;
+
+        button.textContent = "Скопировано";
+
+        setTimeout(() => {
+            button.textContent = oldText;
+        }, 1500);
+    }
+}
+
+function createLinkBlock(title, url) {
+
+    const block = document.createElement("div");
+    block.className = "link-block";
+
+    const label = document.createElement("div");
+    label.className = "link-title";
+    label.textContent = title;
+
+    const row = document.createElement("div");
+    row.className = "link-row";
+
+    const link = document.createElement("div");
+    link.className = "link";
+    link.textContent = url;
+
+    const button = document.createElement("button");
+    button.className = "copy";
+    button.textContent = "Копировать";
+
+    button.addEventListener("click", () => {
+        copyText(url, button);
+    });
+
+    row.appendChild(link);
+    row.appendChild(button);
+
+    block.appendChild(label);
+    block.appendChild(row);
+
+    return block;
+}
+
+async function generateLinks() {
+
+    const status = document.getElementById("status");
+    const results = document.getElementById("results");
+    const generateButton = document.getElementById("generateButton");
+
+    results.innerHTML = "";
+
+    generateButton.disabled = true;
+
+    try {
+
+        status.textContent = "Получение списка HTML-файлов...";
+
+        const {
+            OWNER,
+            REPO,
+            BASE
+        } = detectGitHub();
+
+        const repoResponse = await fetch(
+            `https://api.github.com/repos/${OWNER}/${REPO}`
+        );
+
+        if (!repoResponse.ok) {
+            throw new Error("Не удалось получить информацию о репозитории.");
+        }
+
+        const repoData = await repoResponse.json();
+
+        const branch = repoData.default_branch;
+
+        const treeResponse = await fetch(
+            `https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${branch}?recursive=1`
+        );
+
+        if (!treeResponse.ok) {
+            throw new Error("Не удалось получить список файлов репозитория.");
+        }
+
+        const treeData = await treeResponse.json();
+
+        const files = treeData.tree.filter(file => {
+
+            return (
+                file.type === "blob" &&
+                /\.html?$/i.test(file.path) &&
+                !/(^|\/)(index|404|generator|film)\.html?$/i.test(file.path)
+            );
+
+        });
+
+        if (files.length === 0) {
+
+            status.textContent = "HTML-файлы не найдены.";
+
+            return;
+        }
+
+        status.textContent = `Найдено файлов: ${files.length}. Создание ссылок...`;
+
+        for (const file of files) {
+
+            const slug = file.path.replace(/\.html?$/i, "");
+
+            const tail = await makeHash(
+                slug + "-" + ORIGINAL
+            );
+
+            const baseUrl =
+                location.origin +
+                BASE +
+                "/" +
+                encodePath(slug);
+
+            // Вариант 1 — длинная ссылка
+            const url1 =
+                baseUrl +
+                "?.2tv;base64," +
+                tail;
+
+            // Вариант 2 — короткая ссылка
+            const url2 =
+                baseUrl +
+                "?.2tv";
+
+            // Вариант 3 — ссылка через film.html
+            const id = slug.split("/").pop();
+
+            const url3 =
+                location.origin +
+                BASE +
+                "/film.html?id=" +
+                encodeURIComponent(id);
+
+            const fileBlock = document.createElement("div");
+            fileBlock.className = "file";
+
+            const filename = document.createElement("div");
+            filename.className = "filename";
+            filename.textContent = file.path;
+
+            fileBlock.appendChild(filename);
+
+            fileBlock.appendChild(
+                createLinkBlock(
+                    "1. Длинная ссылка",
+                    url1
+                )
+            );
+
+            fileBlock.appendChild(
+                createLinkBlock(
+                    "2. Короткая ссылка",
+                    url2
+                )
+            );
+
+            fileBlock.appendChild(
+                createLinkBlock(
+                    "3. Ссылка через film.html",
+                    url3
+                )
+            );
+
+            results.appendChild(fileBlock);
+        }
+
+        status.textContent =
+            `Готово. Создано ссылок для файлов: ${files.length}.`;
+
+        if (treeData.truncated) {
+            status.textContent +=
+                " Внимание: GitHub вернул неполный список файлов.";
+        }
+
+    } catch (error) {
+
+        status.textContent = "Ошибка: " + error.message;
+
+    } finally {
+
+        generateButton.disabled = false;
+    }
+}
+
+</script>
+
+</body>
+</html>
