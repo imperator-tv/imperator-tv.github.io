@@ -5,113 +5,67 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Генератор ссылок</title>
-
 <style>
 *{box-sizing:border-box}
-body{
-    margin:0;padding:18px;background:#111827;color:#f3f4f6;
-    font-family:Arial,sans-serif
-}
+body{margin:0;padding:18px;background:#111827;color:#f3f4f6;font-family:Arial,sans-serif}
 .container{max-width:1000px;margin:auto}
 h1{text-align:center;font-size:25px}
-.panel,.file{
-    background:#1f2937;border:1px solid #374151;
-    border-radius:8px;padding:15px;margin:15px 0
-}
+.panel,.file{background:#1f2937;border:1px solid #374151;border-radius:8px;padding:15px;margin:15px 0}
 label{display:block;margin:12px 0 6px;color:#d1d5db}
-input{
-    width:100%;padding:12px;background:#111827;color:white;
-    border:1px solid #4b5563;border-radius:6px
-}
-button{
-    border:0;border-radius:6px;padding:12px 15px;
-    color:white;cursor:pointer;font-size:14px
-}
+input{width:100%;padding:12px;background:#111827;color:white;border:1px solid #4b5563;border-radius:6px}
+button{border:0;border-radius:6px;padding:12px 15px;color:white;cursor:pointer;font-size:14px}
 button:disabled{opacity:.5;cursor:not-allowed}
 .generate{background:#2563eb}
 .send1{background:#dc2626}
 .send2{background:#059669}
 .send3{background:#7c3aed}
 .copy{background:#374151}
-.actions{
-    display:grid;grid-template-columns:repeat(3,1fr);
-    gap:10px;margin:15px 0
-}
-#status{
-    background:#1f2937;padding:13px;border-radius:6px;
-    margin:15px 0;line-height:1.5;overflow-wrap:anywhere
-}
+.actions{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:15px 0}
+#status{background:#1f2937;padding:13px;border-radius:6px;margin:15px 0;line-height:1.5;overflow-wrap:anywhere}
 .filename{color:#93c5fd;font-weight:bold;margin-bottom:12px;overflow-wrap:anywhere}
 .link-block{margin-top:14px}
 .link-title{font-size:13px;color:#9ca3af;margin-bottom:6px}
 .link-row{display:flex;gap:8px}
-.link{
-    flex:1;min-width:0;padding:10px;background:#111827;
-    border:1px solid #4b5563;border-radius:6px;
-    overflow-wrap:anywhere;word-break:break-all;font-size:13px
-}
-@media(max-width:650px){
-    body{padding:12px}
-    .actions{grid-template-columns:1fr}
-    .link-row{flex-direction:column}
-    .copy{width:100%}
-}
+.link{flex:1;min-width:0;padding:10px;background:#111827;border:1px solid #4b5563;border-radius:6px;overflow-wrap:anywhere;word-break:break-all;font-size:13px}
+@media(max-width:650px){body{padding:12px}.actions{grid-template-columns:1fr}.link-row{flex-direction:column}.copy{width:100%}}
 </style>
 </head>
-
 <body>
 <div class="container">
 
 <h1>Генератор ссылок</h1>
 
 <div class="panel">
-    <b>Подключение GitHub Actions</b>
+<b>Подключение GitHub Actions</b>
 
-    <label>GitHub Token</label>
-    <input id="token" type="password"
-           placeholder="Вставь GitHub Token"
-           autocomplete="off">
+<label>GitHub Token</label>
+<input id="token" type="password" placeholder="Вставь GitHub Token" autocomplete="off">
 
-    <label>Workflow-файл</label>
-    <input id="workflow" value="daily-links.yml">
-
-    <div style="font-size:12px;color:#9ca3af;margin-top:8px">
-        Токен используется для отправки команды GitHub Actions.
-    </div>
+<label>Workflow-файл</label>
+<input id="workflow" value="daily-links.yml">
 </div>
 
-<button class="generate" id="generateButton" onclick="generateLinks()">
-    Создать ссылки
-</button>
+<button class="generate" id="generateButton" onclick="generateLinks()">Создать ссылки</button>
 
 <div id="status">Нажмите «Создать ссылки».</div>
 
 <div class="actions">
-    <button class="send1" onclick="sendFormat('long',this)">
-        Передать длинные ссылки
-    </button>
-
-    <button class="send2" onclick="sendFormat('short',this)">
-        Передать короткие ссылки
-    </button>
-
-    <button class="send3" onclick="sendFormat('film',this)">
-        Передать film.html
-    </button>
+<button class="send1" onclick="sendFormat('long',this)">Передать длинные ссылки</button>
+<button class="send2" onclick="sendFormat('short',this)">Передать короткие ссылки</button>
+<button class="send3" onclick="sendFormat('film',this)">Передать film.html</button>
 </div>
 
 <div id="results"></div>
-
 </div>
 
 <script>
 const ORIGINAL =
 "PGtycGFubz48aW5jbHVkZSB1cmw9Ii9cL2dldHRyYWZ1cy5naXRodWIuaW8vc2Vya2FiL25ldy54bWwiLz48L2tycGFubz4";
 
+const idPattern = /^[A-Za-z0-9-]+-\d{4}-[A-Za-z0-9]{4}$/i;
+
 let generatedFiles = [];
 let repository = null;
-
-const idPattern = /^[A-Za-z0-9-]+-\d{4}-[A-Za-z0-9]{4}$/i;
 
 function encodePath(path){
     return path.split("/")
@@ -122,12 +76,10 @@ function encodePath(path){
 async function makeHash(value){
     const data = new TextEncoder().encode(value);
     const hash = await crypto.subtle.digest("SHA-512",data);
-
     let binary = "";
     new Uint8Array(hash).forEach(byte=>{
         binary += String.fromCharCode(byte);
     });
-
     return btoa(binary)
         .replace(/\+/g,"-")
         .replace(/\//g,"_")
@@ -167,7 +119,6 @@ function createLinkBlock(title,url){
 
     row.append(link,button);
     block.append(label,row);
-
     return block;
 }
 
@@ -182,7 +133,7 @@ async function generateLinks(){
     generateButton.disabled=true;
 
     try{
-        status.textContent="Получаю список ID из репозитория...";
+        status.textContent="Получаю список файлов корня репозитория...";
 
         const host=location.hostname.toLowerCase();
 
@@ -220,32 +171,20 @@ async function generateLinks(){
             throw new Error("GitHub вернул неполный список файлов.");
         }
 
-        // Отбираем HTML-файлы с нужным форматом ID.
-        // Папка pano и всё её содержимое исключаются.
+        // ВАЖНО: допускаются только файлы непосредственно в корне.
+        // Любой путь с "/" означает вложенную папку — такой файл исключается.
         const files=treeData.tree.filter(file=>{
             if(file.type!=="blob") return false;
 
-            const path=file.path.replace(/\\/g,"/");
-            const parts=path.split("/");
+            if(file.path.includes("/")) return false;
 
-            // Запрещаем любую папку с именем pano,
-            // независимо от регистра и уровня вложенности.
-            if(parts.some(part=>part.toLowerCase()==="pano")){
-                return false;
-            }
+            const filename=file.path;
 
-            const filename=parts[parts.length-1];
-
-            if(!/\.html?$/i.test(filename)){
-                return false;
-            }
+            if(!/\.html?$/i.test(filename)) return false;
 
             const slug=filename.replace(/\.html?$/i,"");
 
-            // Только файлы с ID вида Название-2026-AB12
-            if(!idPattern.test(slug)){
-                return false;
-            }
+            if(!idPattern.test(slug)) return false;
 
             return true;
         });
@@ -254,8 +193,7 @@ async function generateLinks(){
         const seenIds=new Set();
 
         for(const file of files){
-            const filename=file.path.split("/").pop();
-            const id=filename.replace(/\.html?$/i,"");
+            const id=file.path.replace(/\.html?$/i,"");
 
             if(seenIds.has(id)) continue;
 
@@ -266,21 +204,19 @@ async function generateLinks(){
         uniqueFiles.sort((a,b)=>a.localeCompare(b));
 
         if(!uniqueFiles.length){
-            status.textContent="Подходящие ID не найдены.";
+            status.textContent="В корне репозитория подходящие ID не найдены.";
             return;
         }
 
-        status.textContent=`Формирую ссылки для ${uniqueFiles.length} ID...`;
+        status.textContent=`Формирую ссылки: ${uniqueFiles.length} ID...`;
 
         for(const id of uniqueFiles){
             const tail=await makeHash(id+"-"+ORIGINAL);
-
             const baseUrl=location.origin+"/"+encodePath(id);
 
             const longUrl=baseUrl+"?.2tv;base64,"+tail;
             const shortUrl=baseUrl+"?.2tv";
-            const filmUrl=location.origin+
-                "/film.html?id="+encodeURIComponent(id);
+            const filmUrl=location.origin+"/film.html?id="+encodeURIComponent(id);
 
             generatedFiles.push({
                 id:id,
@@ -305,7 +241,7 @@ async function generateLinks(){
         }
 
         status.textContent=
-            `Готово. Найдено ID: ${generatedFiles.length}. Папка pano исключена. Выберите формат передачи.`;
+            `Готово. Найдено в корне: ${generatedFiles.length} ID. Вложенные папки исключены.`;
 
     }catch(error){
         status.textContent="Ошибка: "+error.message;
