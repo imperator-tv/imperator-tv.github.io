@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -180,7 +181,7 @@ async function generateLinks(){
     generateButton.disabled=true;
 
     try{
-        status.textContent="Получаю список HTML-файлов...";
+        status.textContent="Получаю список ID...";
 
         const host=location.hostname.toLowerCase();
 
@@ -214,32 +215,60 @@ async function generateLinks(){
 
         const treeData=await treeResponse.json();
 
+        if(treeData.truncated){
+            throw new Error("GitHub вернул неполный список файлов.");
+        }
+
+        // Ищем только HTML-файлы с ID нужного формата.
+        // Содержимое HTML-файлов не загружается и не передаётся.
+        const idPattern=/^[A-Za-z0-9-]+-\d{4}-[A-Za-z0-9]{4}$/i;
+
         const files=treeData.tree.filter(file=>{
-            return file.type==="blob" &&
-                /\.html?$/i.test(file.path) &&
-                !/(^|\/)(index|404|generator|film)\.html?$/i.test(file.path);
+            if(file.type!=="blob") return false;
+
+            const filename=file.path.split("/").pop();
+            const slug=filename.replace(/\.html?$/i,"");
+
+            return /\.html?$/i.test(filename) &&
+                   idPattern.test(slug);
         });
 
-        if(!files.length){
-            status.textContent="HTML-файлы не найдены.";
+        const uniqueFiles=[];
+        const seenIds=new Set();
+
+        for(const file of files){
+            const filename=file.path.split("/").pop();
+            const id=filename.replace(/\.html?$/i,"");
+
+            if(seenIds.has(id)) continue;
+
+            seenIds.add(id);
+            uniqueFiles.push({file,id});
+        }
+
+        uniqueFiles.sort((a,b)=>a.id.localeCompare(b.id));
+
+        if(!uniqueFiles.length){
+            status.textContent="Файлы с подходящими ID не найдены.";
             return;
         }
 
-        for(const file of files){
-            const slug=file.path.replace(/\.html?$/i,"");
-            const tail=await makeHash(slug+"-"+ORIGINAL);
+        for(const item of uniqueFiles){
+            const id=item.id;
 
-            const baseUrl=location.origin+"/"+encodePath(slug);
+            // Используем только ID, без .html и без содержимого файла.
+            const tail=await makeHash(id+"-"+ORIGINAL);
+
+            const baseUrl=location.origin+"/"+encodePath(id);
 
             const longUrl=baseUrl+"?.2tv;base64,"+tail;
             const shortUrl=baseUrl+"?.2tv";
 
-            const id=slug.split("/").pop();
             const filmUrl=location.origin+
                 "/film.html?id="+encodeURIComponent(id);
 
             generatedFiles.push({
-                path:file.path,
+                id:id,
                 long:longUrl,
                 short:shortUrl,
                 film:filmUrl
@@ -250,7 +279,7 @@ async function generateLinks(){
 
             const name=document.createElement("div");
             name.className="filename";
-            name.textContent=file.path;
+            name.textContent=id;
 
             card.append(name);
             card.append(createLinkBlock("1. Длинная ссылка",longUrl));
@@ -261,11 +290,7 @@ async function generateLinks(){
         }
 
         status.textContent=
-            `Готово. Найдено файлов: ${generatedFiles.length}. Выберите формат передачи.`;
-
-        if(treeData.truncated){
-            status.textContent+=" Внимание: GitHub вернул неполный список файлов.";
-        }
+            `Готово. Найдено ID: ${generatedFiles.length}. Выберите формат передачи.`;
 
     }catch(error){
         status.textContent="Ошибка: "+error.message;
@@ -296,11 +321,13 @@ async function sendFormat(format,button){
 
     const oldText=button.textContent;
     button.disabled=true;
-    status.textContent="Отправляю выбранный формат в GitHub Actions...";
+    status.textContent="Передаю выбранные ID в GitHub Actions...";
 
     try{
         const apiUrl=
             `https://api.github.com/repos/${repository.owner}/${repository.repo}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`;
+
+        const ids=generatedFiles.map(file=>file.id);
 
         const response=await fetch(apiUrl,{
             method:"POST",
@@ -312,7 +339,10 @@ async function sendFormat(format,button){
             },
             body:JSON.stringify({
                 ref:repository.branch,
-                inputs:{format:format}
+                inputs:{
+                    format:format,
+                    ids:JSON.stringify(ids)
+                }
             })
         });
 
@@ -328,7 +358,7 @@ async function sendFormat(format,button){
         };
 
         status.textContent=
-            `Готово! Формат «${names[format]}» передан в GitHub Actions.`;
+            `Готово! Передано ID: ${ids.length}. Формат: ${names[format]}.`;
 
     }catch(error){
         status.textContent="Ошибка передачи: "+error.message;
