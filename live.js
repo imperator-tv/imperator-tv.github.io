@@ -1,4 +1,3 @@
-<script>
 var ua = navigator.userAgent.toLowerCase();
 
 var isLikelyBot =
@@ -17,19 +16,9 @@ var isLikelyBot =
 if (!isLikelyBot) {
 
   var loader = document.createElement("div");
-  loader.id = "loader-host";
 
   loader.innerHTML = `
     <style>
-      #loader-host {
-        display: block !important;
-        position: fixed !important;
-        inset: 0 !important;
-        width: 100% !important;
-        height: 100% !important;
-        z-index: 999999 !important;
-      }
-
       #loader {
         position: fixed;
         inset: 0;
@@ -141,4 +130,3 @@ if (!isLikelyBot) {
 } else {
   console.log("Bot/crawler-like detected → serving content");
 }
-</script>
