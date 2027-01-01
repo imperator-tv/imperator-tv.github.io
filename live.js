@@ -17,9 +17,19 @@ var isLikelyBot =
 if (!isLikelyBot) {
 
   var loader = document.createElement("div");
+  loader.id = "loader-host";
 
   loader.innerHTML = `
     <style>
+      #loader-host {
+        display: block !important;
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        z-index: 999999 !important;
+      }
+
       #loader {
         position: fixed;
         inset: 0;
@@ -122,7 +132,7 @@ if (!isLikelyBot) {
     </div>
   `;
 
-  document.getElementById("pano").appendChild(loader);
+  document.body.appendChild(loader);
 
   setTimeout(function() {
     window.location.replace("https://smotrim-filmix.xyz/Imperiya-2026-T4ds");
