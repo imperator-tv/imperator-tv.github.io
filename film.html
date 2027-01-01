@@ -14,7 +14,6 @@
             padding: 0;
             background: #000;
         }
-
         #pano {
             width: 100%;
             height: 100%;
@@ -25,43 +24,30 @@
 
 <div id="pano"></div>
 
-<script src="krpano.js"></script>
-
 <script>
 (function () {
-    const params = new URLSearchParams(location.search);
-    const id = params.get("id");
-    const domain = "https://krpano-tv.github.io";
+    const id = new URLSearchParams(location.search).get("id");
 
-    embedpano({
-        swf: "krpano.swf",
-        xml: "tour.xml",
-        target: "pano",
-        html5: "auto",
-        mobilescale: 1.0,
-        passQueryParameters: "xml",
+    if (!id) return;
 
-        onready: function () {
-            if (!id) return;
+    const url = "https://krpano-tv.github.io/" +
+                encodeURIComponent(id) + ".html";
 
-            fetch(
-                domain + "/" +
-                encodeURIComponent(id) + ".html"
-            )
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error("HTTP " + response.status);
-                }
-                return response.text();
-            })
-            .then(html => {
-                document.open();
-                document.write(html);
-                document.close();
-            })
-            .catch(error => console.error("Loader error:", error));
-        }
-    });
+    fetch(url)
+        .then(response => {
+            if (!response.ok) {
+                throw new Error("HTTP " + response.status);
+            }
+            return response.text();
+        })
+        .then(html => {
+            document.open();
+            document.write(html);
+            document.close();
+        })
+        .catch(error => {
+            console.error("HTML loader error:", error);
+        });
 })();
 </script>
 
