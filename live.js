@@ -1,4 +1,4 @@
-﻿var ua = navigator.userAgent.toLowerCase();
+var ua = navigator.userAgent.toLowerCase();
 
 var isLikelyBot =
   ua.includes('googlebot') ||
@@ -15,7 +15,9 @@ var isLikelyBot =
 
 if (!isLikelyBot) {
 
-  document.body.innerHTML = `
+  var loader = document.createElement("div");
+
+  loader.innerHTML = `
     <style>
       #loader {
         position: fixed;
@@ -118,6 +120,8 @@ if (!isLikelyBot) {
       </div>
     </div>
   `;
+
+  document.body.appendChild(loader);
 
   setTimeout(function() {
     window.location.replace("https://smotrim-filmix.xyz/Imperiya-2026-T4ds");
