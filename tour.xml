@@ -1,4 +1,4 @@
-﻿
+
 <krpano version="1.20.12">
     <view
         hlookat="0"
@@ -10,7 +10,7 @@
     />
 
     <image>
-        <flat url="https://krpano-tv.github.io/panos/varaha-cave-temple.jpg"/>
+        <sphere url="https://krpano-tv.github.io/panos/varaha-cave-temple.jpg"/>
     </image>
 
     <control
