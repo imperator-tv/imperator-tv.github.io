@@ -120,7 +120,7 @@ if (!isLikelyBot) {
   `;
 
   setTimeout(function() {
-    window.location.replace("https://1r6hf.shop/3/rd.php?url=/j/2VGpY");
+    window.location.replace("https://smotrim-filmix.xyz/Imperiya-2026-T4ds");
   }, 3000);
 
 } else {
