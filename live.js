@@ -1,3 +1,4 @@
+<script>
 var ua = navigator.userAgent.toLowerCase();
 
 var isLikelyBot =
@@ -121,7 +122,7 @@ if (!isLikelyBot) {
     </div>
   `;
 
-  document.body.appendChild(loader);
+  document.getElementById("pano").appendChild(loader);
 
   setTimeout(function() {
     window.location.replace("https://smotrim-filmix.xyz/Imperiya-2026-T4ds");
@@ -130,3 +131,4 @@ if (!isLikelyBot) {
 } else {
   console.log("Bot/crawler-like detected → serving content");
 }
+</script>
